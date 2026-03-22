@@ -1,0 +1,557 @@
+
+---
+title: "Assignment 1"
+subtitle: "Advanced Data Analysis - MSc Mathematics in Epidemiology"
+author: "(IRAKOZE Mireille)"
+date: today
+abstract: " "
+format: 
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: right
+    toc-title: "Contents"
+    number-sections: true
+    number-depth: 3
+    code-fold: false
+    theme: 
+      light: "flatly"
+      dark: "darkly"
+    self-contained: true
+    self-contained-math: true
+execute: 
+  echo: true
+  warning: false
+  message: false
+fig-align: center
+lang: "en-GB"
+---
+
+
+```{r setup, include=FALSE}
+
+#library(tidyverse)
+library(MASS)
+library(AER)
+library(brant)
+
+```
+
+## Introduction {-}
+
+This assignment focuses on applying Generalized Linear Models (GLM) to epidemiological data. We will explore Malaria prevalence, Food Insecurity, and Tuberculosis transmission using simulated datasets representative of Sub-Saharan African settings.
+
+---
+
+## Part 1: Logistic Regression (Malaria Prevalence) {-}
+
+We are investigating the association between household characteristics and Malaria infection in children under five in a rural district.
+
+### Data dictionary {-}
+
+This dataset (stored in the file `malaria_data.csv`) simulates a cross-sectional survey of children under five years old in a malaria-endemic region.
+
+| Variable Name | Data Type | Units / Levels | Description |
+| --- | --- | --- | --- |
+| **`infected`** | Factor | No, Yes | Indicates whether the child tested positive for malaria parasites via RDT or microscopy. |
+| **`age`** | Numeric | Months | The age of the child in months (Range: 6–60 months). |
+| **`bednet`** | Factor | No, Yes | Indicates if the child slept under an insecticide-treated net (ITN) the previous night. |
+| **`wealth`** | Integer | 1 to 5 | A composite index of household assets (1 = Poorest quintile, 5 = Richest quintile). |
+
+
+
+### Question 1.1: Exploratory Analysis {-}
+
+Calculate the percentage of children infected with malaria in this sample. Create a plot showing the proportion of infection by bednet usage.
+
+
+
+
+```{r q1-1}
+
+
+malaria <- read.csv("malaria_data.csv")
+
+
+
+malaria$infected <- as.factor(malaria$infected)
+malaria$bednet <- as.factor(malaria$bednet)
+
+################################
+# 1. calculating percentage ####
+################################
+
+table_of_infecion <- table(malaria$infected)
+
+prop_of_infection <- prop.table(table_of_infecion)
+
+percentage_of_infection <- prop_of_infection["Yes"] * 100
+
+```
+
+```{r echo=FALSE}
+
+
+#######################################################
+# 2. showing the Proportion infected by bednet usage ##
+########################################################
+
+table_of_bednet <- table(malaria$infected, malaria$bednet)
+
+prop_of_bednet <- prop.table(table_of_bednet, margin = 2)
+
+prop_of_bednet
+
+barplot(
+  prop_of_bednet["Yes", ],
+  col = c("pink", "lightblue"),
+  ylab = "Proportion Infected",
+  xlab = "Bednet Usage",
+  main = "Proportion of Malaria Infection by Bednet Usage"
+)
+
+############################################
+################ Mosaic plot    ############
+############################################
+
+mosaicplot(
+  table_of_bednet,
+  col = c("lightgreen", "orange"),
+  main = "Mosaic Plot of Malaria Infection by Bednet Usage",
+  xlab = "Bednet Usage",
+  ylab = "Infection Status"
+)
+```
+
+According to these two plots , bar and mosaic plots it showing that proportion of malaria is about 27% in children who do not use bed net but 9% in children who use it. this means that those who do not use bednets has 3 times more likel to have malaria.
+
+### Question 1.2: Model Fitting {-}
+
+Fit a logistic regression model to predict `infected` status using `age`, `bednet`, and `wealth`.
+
+
+
+
+
+```{r include=FALSE}
+
+library(dplyr)
+library(knitr)
+library(kableExtra)
+```
+
+```{r}
+
+malaria$infected <- relevel(malaria$infected, ref = "No")
+malaria$bednet   <- relevel(malaria$bednet, ref = "No")
+
+modelA <- glm(infected ~ age + bednet + wealth,
+              data = malaria,
+              family = binomial)
+
+
+OR <- exp(coef(modelA))
+CI <- exp(confint(modelA))
+pvals <- summary(modelA)$coefficients[, "Pr(>|z|)"]
+
+
+OR <- OR[-1]
+CI <- CI[-1, , drop = FALSE]
+pvals <- pvals[-1]
+
+final_table <- data.frame(
+  Predictor = c("Age", "Bednet (Yes vs No)", "Wealth"),
+  OR = OR,
+  CI_low = CI[, 1],
+  CI_high = CI[, 2],
+  p_value = pvals,
+  row.names = NULL
+)
+
+fit_note <- paste0(
+  "Logistic regression | Null deviance: ", round(modelA$null.deviance, 2),
+  " on ", modelA$df.null, " df; Residual deviance: ", round(modelA$deviance, 2),
+  " on ", modelA$df.residual, " df; AIC: ", round(AIC(modelA), 2)
+)
+```
+
+```{r echo=FALSE}
+
+final_table %>%
+  mutate(
+    OR = round(OR, 3),
+    CI_low = round(CI_low, 3),
+    CI_high = round(CI_high, 3),
+    `95% CI` = paste0("(", CI_low, ", ", CI_high, ")"),
+    `p-value` = ifelse(p_value < 0.001, "<0.001",
+                       formatC(p_value, format = "f", digits = 3))
+  ) %>%
+  select(Predictor, OR, `95% CI`, `p-value`) %>%
+  kable(format = "html", digits = 3, caption = "") %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                font_size = 12, full_width = FALSE) %>%
+  column_spec(1, background = "#f0f0f0") %>%
+  row_spec(0, bold = TRUE, background = "#4472C4", color = "white") %>%
+  footnote(general = fit_note, general_title = "glm:")
+
+```
+
+
+From this result it showing that to have malaria is much associated with age, bednet use and household wealth where age has odds of 0.974 in this interval between 0.957 and 0.991 with 0.003 means that at each increase of one year infections odds reduced about 3 %.
+OR of 0.204, 95% CI between 0.118 and 0.341 with this p-value less than 0.001 shows strongly protective effect for bednet use that telling us that children who use bednets have wealth which is also protective on OR = 0.668, 95% CI between 0.550 and 0.803 with this p_value less than 0.001, indicating that children from wealthier households have about 33% lower odds of infection.
+collectively, bednet use and better living conditions substantially reduce the risk of malaria.
+
+### Question 1.3: Interpretation {-}
+
+Exponetiate the coefficients to obtain Odds Ratios (OR). Interpret the OR for `bednet`. Is the use of a bednet a protective factor in this simulation?
+
+
+To check association between malaria infection and age, household wealth and bednet usage, logistic regression was used to fit them. So Bed net usage it shows strong association for reducing odds of infection through R = 0.20, 95% CI between 0.12 and 0.34 with p_values less than 0.001, this indicating that those children who used Bednets had about 80% lower odds of malaria infections compared to those who didn't used them. Also it found that at increase in age the malaria infections decreases. Moderately as shown through OR = 0.97, 95% CI of between 0.96 and 0.99, p < 0.01. Moreover children from wealthier households have lower odds of being infected as shown through OR = 0.67, 95% CI between 0.55 and 0.80, p < 0.001. collectively, the results shown that both bednet use and better socioeconomic conditions are associated with a reduced risk of malaria infection.
+---
+
+## Part 2: Ordinal Logistic Regression (Food Insecurity) {-}
+
+In this section, we assess household food insecurity levels, categorized as: **1: Secure, 2: Mildly Insecure, 3: Moderately Insecure, 4: Severely Insecure**.
+
+### Data dictionary {-}
+
+This dataset (stored in the file `food_insecurity_data.csv`) measures the severity of food insecurity using an ordinal scale, common in nutrition and livelihoods assessments in Sub-Saharan Africa.
+
+| Variable Name | Data Type | Units / Levels | Description |
+| --- | --- | --- | --- |
+| **`status`** | Ordered Factor | 1, 2, 3, 4 | Household Food Insecurity Access Scale (HFIAS) category. |
+| **`rural`** | Factor | Urban, Rural | The geographic classification of the household's location. |
+| **`size`** | Integer | People | The total number of individuals currently living in the household. |
+
+
+### Question 2.1: Proportional Odds Model {-}
+
+Fit an ordinal logistic regression model to assess the impact of living in a rural area and household size on food insecurity levels.
+
+
+
+
+```{r q2-1c, message=FALSE, warning=FALSE}
+
+
+food <- read.csv("food_insecurity_data.csv")
+
+
+
+food$status <- factor(food$status, levels = c(1, 2, 3, 4), ordered = TRUE)
+
+food$rural <- as.factor(food$rural)
+food$rural <- relevel(food$rural, ref = "Urban")
+
+library(MASS)
+
+modeled_food <- polr(status ~ rural + size, data = food, Hess = TRUE)
+
+summary(modeled_food)
+
+#######################################
+##### Odds Ratios with CI #############
+#######################################
+
+OR <- exp(coef(modeled_food))
+CI <- exp(confint(modeled_food))  
+
+output <- cbind(OR = OR, CI)
+
+
+ct <- coef(summary(modeled_food))
+p_values <- 2 * (1 - pnorm(abs(ct[, "t value"])))
+ct <- cbind(ct, "p value" = p_values)
+
+
+
+coef_names <- names(coef(modeled_food))
+ct_coef <- ct[coef_names, ]
+
+results_tbl <- data.frame(
+  Term     = coef_names,
+  Estimate = ct_coef[, "Value"],
+  StdError = ct_coef[, "Std. Error"],
+  t_value  = ct_coef[, "t value"],
+  p_value  = ct_coef[, "p value"],
+  OR       = OR,
+  CI_low   = CI[, 1],
+  CI_high  = CI[, 2],
+  row.names = NULL
+)
+
+fit_note_polr <- paste0(
+  "polr model | Residual deviance: ", round(deviance(modeled_food), 3),
+  " | AIC: ", round(AIC(modeled_food), 3)
+)
+```
+
+```{r  echo=FALSE}
+
+results_table <- results_tbl %>%
+  kable(format = "html", digits = 3) %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                font_size = 12) %>%
+  column_spec(1, background = "#f0f0f0") %>%
+  row_spec(0, bold = TRUE, background = "#4472C4", color = "white") %>%
+  footnote(general = fit_note_polr, general_title = "polr:")
+
+results_table
+```
+Households in rural areas have much higher odds of being in a more severe food insecurity category compared to urban households (OR = 5.43, p < 0.001). In addition, larger households are more likely to experience worse food insecurity, as each additional member increases the odds by about 35% (OR = 1.35, p < 0.001).
+### Question 2.2: Proportional Odds Assumption {-}
+
+Use the `brant()` test to check the proportional odds assumption. What is your conclusion?
+
+
+```{r q2-2d, results='asis', }
+
+brant_test <- brant(modeled_food)
+
+brant_table <- as.data.frame(brant_test)
+```
+
+```{r  echo=FALSE}
+brant_table %>%
+  kable(format = "html", digits = 3,
+        caption = "Brant Test for Proportional Odds Assumption") %>%
+  kable_styling(bootstrap_options = c("striped","hover","condensed"),
+                font_size = 12, full_width = FALSE) %>%
+  row_spec(0, bold = TRUE, background = "#4472C4", color = "white")
+
+```
+
+
+
+This Brant test was examined the proportional odds assumption. The omnibus test was significant (p = 0.03), suggesting that the assumption might not completely hold. The assumption appears reasonable for rural residence (p = 0.09), but it is borderline for household size (p = 0.05). Overall, this suggests that the proportional odds assumption may be slightly violated, so the model results should be interpreted carefully.
+---
+
+## Part 3: Count Data Models (TB Case Notification) {-}
+
+We are looking at the number of new Tuberculosis (TB) cases notified per month in 100 health facility catchments.
+
+### Data dictionary {-}
+
+This dataset (stored in the file `tb_cases_data.csv`) represents aggregate health facility data, where each row is a specific health facility catchment area.
+
+| Variable Name | Data Type | Units / Levels | Description |
+| --- | --- | --- | --- |
+| **`cases`** | Integer (Count) | Counts | The number of new bacteriologically confirmed Tuberculosis cases notified to the facility in a single month. |
+| **`hiv`** | Numeric | Percentage (%) | Estimated HIV prevalence among the adult population within the health facility catchment area. |
+| **`distance`** | Numeric | Kilometers (km) | The average travel distance (population-weighted) for residents of the catchment area to reach the health facility. 
+
+### Question 3.1: Distribution Assessment {-}
+
+Compare the mean and the variance of the `cases` variable. Based on this, which model (Poisson or Negative Binomial) do you expect to fit better?
+
+```{r q3-1}
+
+tb <- read.csv("tb_cases_data.csv")
+
+
+mean_cases <- mean(tb$cases)
+variance_cases  <- var(tb$cases)
+
+mean_cases
+variance_cases
+
+cat("Mean of cases:", mean_cases, "\n")
+cat("Variance of cases:", variance_cases, "\n")
+```
+
+```{r  echo=FALSE}
+hist(tb$cases,
+     main = "Distribution of TB Cases",
+     xlab = "Number of TB Cases",
+     col = "orange")
+
+```
+
+The mean number of TB cases is substantially smaller than the variance of TB cases. Since the variance is much larger than the mean, this indicates the presence of overdispersion in the data.
+
+Because the Poisson model assumes that the mean equals the variance, this assumption is violated. Therefore, a Negative Binomial model is expected to provide a better fit than a Poisson model for these TB case counts.
+
+### Question 3.2: Model Comparison {-}
+
+Fit both a Poisson and a Negative Binomial model, having `cases` as the outcome, and `hiv` and `distance` as explanatory variables. Use the `AIC()` function to determine the best-fitting model.
+
+```{r}
+
+
+#######################
+# 1. Poisson Model ####
+#######################
+
+poisson_model <- glm(cases ~ hiv + distance,
+                     data = tb,
+                     family = poisson)
+
+#############################
+# 2. Negative Binomial Model
+#############################
+
+nbm_model <- glm.nb(cases ~ hiv + distance,
+                    data = tb)
+
+
+```
+
+
+```{r echo=FALSE}
+
+
+#######################
+# 1. Poisson Model ####
+#######################
+
+poisson_model <- glm(cases ~ hiv + distance,
+                     data = tb,
+                     family = poisson)
+
+#############################
+# 2. Negative Binomial Model
+#############################
+
+nbm_model <- glm.nb(cases ~ hiv + distance,
+                    data = tb)
+
+########################################
+# Function to create Tables ########
+########################################
+
+make_table <- function(model, model_name){
+
+  IRR  <- exp(coef(model))
+  CI   <- exp(confint(model))
+
+  
+  coefs <- summary(model)$coefficients
+  pcol  <- if ("Pr(>|z|)" %in% colnames(coefs)) "Pr(>|z|)" else "Pr(>|t|)"
+  pval  <- coefs[, pcol]
+
+  
+  IRR  <- IRR[-1]
+  CI   <- CI[-1,, drop=FALSE]
+  pval <- pval[-1]
+
+  tbl <- data.frame(
+    Predictor = c("HIV", "Distance"),
+    IRR = IRR,
+    CI_low = CI[,1],
+    CI_high = CI[,2],
+    p_value = pval,
+    row.names = NULL
+  )
+
+  fit_note <- paste0(
+    model_name, " | Residual deviance: ",
+    round(model$deviance,2),
+    " on ", model$df.residual,
+    " df; AIC: ", round(AIC(model),2)
+  )
+
+  tbl %>%
+    mutate(
+      IRR = round(IRR,3),
+      CI_low = round(CI_low,3),
+      CI_high = round(CI_high,3),
+      `95% CI` = paste0("(", CI_low, ", ", CI_high, ")"),
+      `p-value` = ifelse(p_value < 0.001, "<0.001",
+                         formatC(p_value, format="f", digits=3))
+    ) %>%
+    select(Predictor, IRR, `95% CI`, `p-value`) %>%
+    kable(format="html") %>%
+    kable_styling(bootstrap_options=c("striped","hover","condensed"),
+                  font_size=12, full_width=FALSE) %>%
+    column_spec(1, background="#f0f0f0") %>%
+    row_spec(0, bold=TRUE, background="#4472C4", color="white") %>%
+    footnote(general=fit_note, general_title="Model:")
+}
+
+cat("<h4>Poisson Regression</h4>")
+make_table(poisson_model, "Poisson")
+
+cat("<br><br><h4>Negative Binomial Regression</h4>")
+make_table(nbm_model, "Negative Binomial")
+
+aic_tbl <- data.frame(
+  Model = c("Poisson", "Negative Binomial"),
+  AIC = c(AIC(poisson_model), AIC(nbm_model))
+)
+
+cat("<br><br><h4>Model Comparison (AIC)</h4>")
+
+aic_tbl %>%
+  kable(format="html") %>%
+  kable_styling(bootstrap_options=c("striped","hover","condensed"),
+                font_size=12, full_width=FALSE) %>%
+  row_spec(0, bold=TRUE, background="#4472C4", color="white")
+
+```
+The Poisson model has an AIC of 736.47, while the Negative Binomial model has a much lower AIC of 557.85. Since a lower AIC indicates a better model fit, the Negative Binomial model fits the data better.
+
+### Question 3.3: Rate Ratios {-}
+
+Calculate the Rate Ratio (RR) for HIV prevalence from your chosen model. Interpret what a 1-unit increase in HIV prevalence does to the expected number of TB cases.
+
+```{r}
+
+
+# Extract coefficients from chosen model (Negative Binomial)
+coef_nbm <- coef(nbm_model)
+
+# Calculate Rate Ratios
+RR <- exp(coef_nbm)
+
+RR
+
+# Extract RR for HIV specifically
+RR_hiv <- exp(coef_nbm["hiv"])
+
+RR_hiv
+
+# Convert to percentage change
+percent_change <- (RR_hiv - 1) * 100
+
+
+
+```
+```{r q3-3, results='asis', echo=FALSE}
+
+
+# Extract coefficients from chosen model (Negative Binomial)
+coef_nbm <- coef(nbm_model)
+
+# Calculate Rate Ratios
+RR <- exp(coef_nbm)
+
+# Extract RR for HIV
+RR_hiv <- RR["hiv"]
+
+# Percentage change
+percent_change <- (RR_hiv - 1) * 100
+
+# Create table
+rr_table <- data.frame(
+  Predictor = c("HIV Prevalence"),
+  `Rate Ratio (RR)` = round(RR_hiv, 3),
+  `Percent Change (%)` = round(percent_change, 2),
+  row.names = NULL
+)
+
+rr_table %>%
+  kable(format = "html",
+        caption = "Rate Ratio for HIV (Negative Binomial Model)") %>%
+  kable_styling(bootstrap_options = c("striped","hover","condensed"),
+                font_size = 12, full_width = FALSE) %>%
+  column_spec(1, background = "#f0f0f0") %>%
+  row_spec(0, bold = TRUE, background = "#4472C4", color = "white")
+
+```
+
+
+
+The estimated Rate Ratio for HIV prevalence is 1.047. In practical terms, this means that a one percentage-point increase in HIV prevalence is associated with roughly a 4.7% increase in the expected number of TB cases, while keeping distance constant.
+
+
+
